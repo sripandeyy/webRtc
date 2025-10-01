@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Video Call with YouTube Sync</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        
+        .description {
+            font-size: 1.1rem;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        @media (max-width: 900px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .panel {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .panel-title {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .video-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .video-wrapper {
+            position: relative;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            background: #000;
+            aspect-ratio: 4/3;
+        }
+        
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #000;
+        }
+        
+        .video-label {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            background: #4a90e2;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        button:hover {
+            background: #357ae8;
+            transform: translateY(-2px);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        button.call {
+            background: #4caf50;
+        }
+        
+        button.call:hover {
+            background: #45a049;
+        }
+        
+        button.hangup {
+            background: #f44336;
+        }
+        
+        button.hangup:hover {
+            background: #e53935;
+        }
+        
+        input {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+        
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+        
+        .youtube-container {
+            position: relative;
+            padding-bottom: 56.25%; /* 16:9 aspect ratio */
+            height: 0;
+            overflow: hidden;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .youtube-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        
+        .youtube-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            font-size: 0.9rem;
+        }
+        
+        .status.connected {
+            background: rgba(76, 175, 80, 0.2);
+        }
+        
+        .status.disconnected {
+            background: rgba(244, 67, 54, 0.2);
+        }
+        
+        .debug-panel {
+            grid-column: 1 / -1;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            margin-top: 20px;
+        }
+        
+        .debug-content {
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 0.9rem;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        
+        .debug-entry {
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .debug-timestamp {
+            color: #fdbb2d;
+            margin-right: 10px;
+        }
+        
+        .debug-message {
+            color: #fff;
+        }
+        
+        .debug-error {
+            color: #ff6b6b;
+        }
+        
+        .debug-success {
+            color: #4caf50;
+        }
+        
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            padding: 20px;
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        .icon {
+            font-size: 1.2rem;
+        }
+        
+        .server-config {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .server-input {
+            flex-grow: 1;
+        }
+        
+        .test-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>WebRTC Video Call with YouTube Sync</h1>
+            <p class="description">
+                Start a video call with friends and watch YouTube videos together in sync. 
+                Join the same room to connect via WebRTC, then share YouTube videos that will play simultaneously for all participants.
+            </p>
+        </header>
+        
+        <div class="main-content">
+            <div class="panel">
+                <h2 class="panel-title">Video Call</h2>
+                
+                <div class="server-config">
+                    <input type="text" id="serverUrl" placeholder="Signaling Server URL" value="http://localhost:3000">
+                    <button id="testServerBtn">Test</button>
+                </div>
+                
+                <div class="video-container">
+                    <div class="video-wrapper">
+                        <video id="localVideo" autoplay muted></video>
+                        <div class="video-label">You</div>
+                    </div>
+                    <div class="video-wrapper">
+                        <video id="remoteVideo" autoplay></video>
+                        <div class="video-label">Partner</div>
+                    </div>
+                </div>
+                
+                <div class="controls">
+                    <button id="startBtn" class="call">
+                        <span class="icon">🎥</span> Start Video
+                    </button>
+                    <button id="callBtn" class="call">
+                        <span class="icon">📞</span> Join Room
+                    </button>
+                    <button id="hangupBtn" class="hangup">
+                        <span class="icon">📞</span> Leave Room
+                    </button>
+                </div>
+                
+                <input type="text" id="roomInput" placeholder="Enter room ID">
+                
+                <div id="connectionStatus" class="status">
+                    Status: Disconnected
+                </div>
+            </div>
+            
+            <div class="panel">
+                <h2 class="panel-title">YouTube Sync</h2>
+                
+                <div class="youtube-container">
+                    <div id="youtubePlayer"></div>
+                </div>
+                
+                <input type="text" id="youtubeUrl" placeholder="Paste YouTube URL here">
+                
+                <div class="youtube-controls">
+                    <button id="playBtn">
+                        <span class="icon">▶️</span> Play
+                    </button>
+                    <button id="pauseBtn">
+                        <span class="icon">⏸️</span> Pause
+                    </button>
+                    <button id="syncBtn">
+                        <span class="icon">🔄</span> Sync
+                    </button>
+                </div>
+                
+                <div id="youtubeStatus" class="status">
+                    No video loaded
+                </div>
+            </div>
+            
+            <div class="debug-panel">
+                <h2 class="panel-title">Connection Debugger</h2>
+                <p>Use this panel to troubleshoot connection issues with your partner.</p>
+                
+                <div class="test-buttons">
+                    <button id="checkWebRTCBtn">Check WebRTC Support</button>
+                    <button id="checkSocketBtn">Check Socket Connection</button>
+                    <button id="clearDebugBtn">Clear Log</button>
+                </div>
+                
+                <div id="debugLog" class="debug-content">
+                    <div class="debug-entry">
+                        <span class="debug-timestamp">[00:00:00]</span>
+                        <span class="debug-message">Debug log initialized. Click "Check WebRTC Support" to verify your browser compatibility.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>Hosted on Netlify | Signaling server required for WebRTC and YouTube sync functionality</p>
+        </footer>
+    </div>
+
+    <!-- Socket.IO client library -->
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js" integrity="sha384-7EyYLQZgWBi67fBtVxw60/OWl1kjsfrPFcaU0pp0nAh+i8FD068QogUvg85Ewy1k" crossorigin="anonymous"></script>
+    
+    <script>
+        // DOM elements
+        const startBtn = document.getElementById('startBtn');
+        const callBtn = document.getElementById('callBtn');
+        const hangupBtn = document.getElementById('hangupBtn');
+        const roomInput = document.getElementById('roomInput');
+        const localVideo = document.getElementById('localVideo');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const youtubeUrl = document.getElementById('youtubeUrl');
+        const playBtn = document.getElementById('playBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const syncBtn = document.getElementById('syncBtn');
+        const youtubeStatus = document.getElementById('youtubeStatus');
+        const serverUrl = document.getElementById('serverUrl');
+        const testServerBtn = document.getElementById('testServerBtn');
+        const debugLog = document.getElementById('debugLog');
+        const checkWebRTCBtn = document.getElementById('checkWebRTCBtn');
+        const checkSocketBtn = document.getElementById('checkSocketBtn');
+        const clearDebugBtn = document.getElementById('clearDebugBtn');
+        
+        // Configuration - Will be set from the serverUrl input
+        let SIGNALING_SERVER_URL = serverUrl.value;
+        
+        // Initialize variables
+        let localStream = null;
+        let remoteStream = null;
+        let peerConnection = null;
+        let socket = null;
+        let roomId = null;
+        let youtubePlayer = null;
+        
+        // WebRTC configuration (using Google's public STUN server)
+        const configuration = {
+            iceServers: [
+                {
+                    urls: 'stun:stun.l.google.com:19302'
+                },
+                {
+                    urls: 'stun:stun1.l.google.com:19302'
+                }
+            ]
+        };
+        
+        // Initialize YouTube IFrame API
+        const tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        const firstScriptTag = document.querySelector('script');
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        
+        // Set up button event listeners
+        startBtn.addEventListener('click', startVideo);
+        callBtn.addEventListener('click', joinRoom);
+        hangupBtn.addEventListener('click', leaveRoom);
+        playBtn.addEventListener('click', playVideo);
+        pauseBtn.addEventListener('click', pauseVideo);
+        syncBtn.addEventListener('click', syncVideo);
+        youtubeUrl.addEventListener('change', loadYouTubeVideo);
+        testServerBtn.addEventListener('click', testServerConnection);
+        checkWebRTCBtn.addEventListener('click', checkWebRTCSupport);
+        checkSocketBtn.addEventListener('click', checkSocketConnection);
+        clearDebugBtn.addEventListener('click', clearDebugLog);
+        serverUrl.addEventListener('change', updateServerUrl);
+        
+        // Initialize UI state
+        hangupBtn.disabled = true;
+        callBtn.disabled = true;
+        
+        // Debug logging function
+        function debugLogMessage(message, isError = false) {
+            const now = new Date();
+            const timestamp = `[${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}]`;
+            
+            const entry = document.createElement('div');
+            entry.className = 'debug-entry';
+            
+            const timestampSpan = document.createElement('span');
+            timestampSpan.className = 'debug-timestamp';
+            timestampSpan.textContent = timestamp;
+            
+            const messageSpan = document.createElement('span');
+            messageSpan.className = isError ? 'debug-error' : 'debug-message';
+            messageSpan.textContent = message;
+            
+            entry.appendChild(timestampSpan);
+            entry.appendChild(messageSpan);
+            
+            debugLog.appendChild(entry);
+            debugLog.scrollTop = debugLog.scrollHeight;
+        }
+        
+        function clearDebugLog() {
+            debugLog.innerHTML = '';
+            debugLogMessage('Debug log cleared.');
+        }
+        
+        function updateServerUrl() {
+            SIGNALING_SERVER_URL = serverUrl.value;
+            debugLogMessage(`Signaling server URL updated to: ${SIGNALING_SERVER_URL}`);
+        }
+        
+        // Function to test server connection
+        async function testServerConnection() {
+            debugLogMessage(`Testing connection to signaling server: ${SIGNALING_SERVER_URL}`);
+            
+            try {
+                const response = await fetch(SIGNALING_SERVER_URL);
+                debugLogMessage(`Server responded with status: ${response.status}`);
+            } catch (error) {
+                debugLogMessage(`Failed to connect to signaling server: ${error.message}`, true);
+            }
+        }
+        
+        // Function to check WebRTC support
+        function checkWebRTCSupport() {
+            debugLogMessage('Checking WebRTC support...');
+            
+            // Check for WebRTC support
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                debugLogMessage('WebRTC is not supported in this browser', true);
+                showWebRTCWarning();
+                return false;
+            }
+            
+            // Check for specific features
+            const features = [
+                'mediaDevices',
+                'getUserMedia',
+                'RTCPeerConnection',
+                'RTCSessionDescription',
+                'RTCIceCandidate'
+            ];
+            
+            let allSupported = true;
+            features.forEach(feature => {
+                if (!window[feature]) {
+                    debugLogMessage(`${feature} is not supported`, true);
+                    allSupported = false;
+                }
+            });
+            
+            if (allSupported) {
+                debugLogMessage('WebRTC is fully supported in this browser');
+                return true;
+            } else {
+                debugLogMessage('WebRTC has limited support in this browser', true);
+                showWebRTCWarning();
+                return false;
+            }
+        }
+        
+        // Function to show WebRTC warning and enable YouTube-only mode
+        function showWebRTCWarning() {
+            // Create warning banner
+            const warningBanner = document.createElement('div');
+            warningBanner.style.backgroundColor = '#f44336';
+            warningBanner.style.color = 'white';
+            warningBanner.style.padding = '10px';
+            warningBanner.style.textAlign = 'center';
+            warningBanner.style.position = 'fixed';
+            warningBanner.style.top = '0';
+            warningBanner.style.left = '0';
+            warningBanner.style.right = '0';
+            warningBanner.style.zIndex = '1000';
+            warningBanner.innerHTML = '<strong>WebRTC Not Supported!</strong> Video call functionality is disabled. You can still use YouTube sync features. Please try Chrome or Firefox for full functionality.';
+            
+            document.body.prepend(warningBanner);
+            
+            // Disable video call buttons
+            startBtn.disabled = true;
+            callBtn.disabled = true;
+            hangupBtn.disabled = true;
+            
+            // Update status
+            connectionStatus.textContent = 'Status: WebRTC not supported in this browser';
+            connectionStatus.classList.add('disconnected');
+            
+            // Enable YouTube-only mode
+            enableYouTubeOnlyMode();
+        }
+        
+        // Function to enable YouTube-only mode
+        function enableYouTubeOnlyMode() {
+            // Create a simple connection mechanism for YouTube sync only
+            const youTubeOnlyBtn = document.createElement('button');
+            youTubeOnlyBtn.textContent = 'Connect for YouTube Sync Only';
+            youTubeOnlyBtn.className = 'call';
+            youTubeOnlyBtn.style.marginTop = '10px';
+            youTubeOnlyBtn.style.width = '100%';
+            
+            youTubeOnlyBtn.addEventListener('click', () => {
+                const roomId = roomInput.value || generateRandomRoomId();
+                
+                // Connect to signaling server for YouTube sync only
+                socket = io(SIGNALING_SERVER_URL);
+                
+                socket.on('connect', () => {
+                    socket.emit('join-room', roomId);
+                    connectionStatus.textContent = `Connected to room ${roomId} (YouTube sync only)`;
+                    connectionStatus.classList.add('connected');
+                    debugLogMessage(`Joined room ${roomId} for YouTube sync only`);
+                    
+                    // Setup YouTube event handlers
+                    socket.on('youtube-event', handleYouTubeEvent);
+                });
+                
+                youTubeOnlyBtn.disabled = true;
+            });
+            
+            // Add the button after the controls div
+            document.querySelector('.controls').after(youTubeOnlyBtn);
+        }
+        
+        // Function to check socket connection
+        function checkSocketConnection() {
+            if (!socket) {
+                debugLogMessage('Socket is not initialized. Please join a room first.', true);
+                return;
+            }
+            
+            debugLogMessage(`Socket connected: ${socket.connected}`);
+            debugLogMessage(`Socket ID: ${socket.id}`);
+        }
+        
+        // This function creates the YouTube player after the API code downloads.
+        window.onYouTubeIframeAPIReady = function() {
+            youtubePlayer = new YT.Player('youtubePlayer', {
+                height: '100%',
+                width: '100%',
+                playerVars: {
+                    'playsinline': 1,
+                    'controls': 1,
+                    'rel': 0
+                },
+                events: {
+                    'onStateChange': onYouTubePlayerStateChange
+                }
+            });
+            
+            debugLogMessage('YouTube IFrame API is ready');
+        };
+        
+        // Function to start local video
+        async function startVideo() {
+            debugLogMessage('Attempting to access camera and microphone...');
+            
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                localVideo.srcObject = localStream;
+                startBtn.disabled = true;
+                callBtn.disabled = false;
+                connectionStatus.textContent = 'Status: Ready to join room';
+                debugLogMessage('Camera and microphone access successful');
+            } catch (error) {
+                console.error('Error accessing media devices:', error);
+                connectionStatus.textContent = 'Error accessing camera/microphone';
+                debugLogMessage(`Error accessing media devices: ${error.message}`, true);
+            }
+        }
+        
+        // Function to join a room
+function joinRoom() {
+    roomId = roomInput.value || 'default-room';
+    if (!roomId) {
+        alert('Please enter a room ID');
+        return;
+    }
+    
+    debugLogMessage(`Attempting to join room: ${roomId}`);
+    
+    // Connect to signaling server
+    try {
+        socket = io(SIGNALING_SERVER_URL);
+        debugLogMessage(`Connecting to signaling server: ${SIGNALING_SERVER_URL}`);
+    } catch (error) {
+        debugLogMessage(`Failed to connect to signaling server: ${error.message}`, true);
+        connectionStatus.textContent = 'Failed to connect to signaling server';
+        connectionStatus.classList.add('disconnected');
+        return;
+    }
+    
+    socket.on('connect', () => {
+        connectionStatus.textContent = 'Connected to signaling server';
+        connectionStatus.classList.add('connected');
+        debugLogMessage('Connected to signaling server');
+        
+        // Join the room
+        socket.emit('join-room', roomId);
+        debugLogMessage(`Joined room: ${roomId}`);
+        connectionStatus.textContent = `Connected to room: ${roomId}`;
+        
+        // Set up WebRTC connection
+        createPeerConnection();
+        
+        // Add local stream to peer connection
+        if (localStream) {
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+            debugLogMessage('Added local stream to peer connection');
+        }
+        
+        // Enable hangup button
+        hangupBtn.disabled = false;
+        callBtn.disabled = true;
+    });
+            
+            // Set up signaling server event handlers
+            socket.on('user-connected', userId => {
+                connectionStatus.textContent = `User ${userId} connected to room ${roomId}`;
+                debugLogMessage(`User ${userId} connected to room ${roomId}`);
+                
+                // Initiate connection to the new user
+                handleNegotiationNeededManual();
+            });
+            
+            socket.on('existing-users', userIds => {
+                debugLogMessage(`Existing users in room: ${userIds.join(', ')}`);
+                connectionStatus.textContent = `Connected to room with ${userIds.length} existing users`;
+                
+                // Initiate connection to existing users
+                handleNegotiationNeededManual();
+            });
+            
+            socket.on('user-disconnected', userId => {
+                connectionStatus.textContent = `User ${userId} disconnected from room ${roomId}`;
+                debugLogMessage(`User ${userId} disconnected from room ${roomId}`);
+            });
+            
+            socket.on('offer', handleOffer);
+            socket.on('answer', handleAnswer);
+            socket.on('ice-candidate', handleNewICECandidate);
+            
+            socket.on('youtube-event', handleYouTubeEvent);
+            
+            socket.on('disconnect', () => {
+                connectionStatus.textContent = 'Disconnected from signaling server';
+                connectionStatus.classList.remove('connected');
+                debugLogMessage('Disconnected from signaling server');
+            });
+            
+            socket.on('connect_error', (error) => {
+                debugLogMessage(`Connection error: ${error.message}`, true);
+            });
+        }
+        
+        // Function to create peer connection
+        function createPeerConnection() {
+            peerConnection = new RTCPeerConnection(configuration);
+            debugLogMessage('Created new RTCPeerConnection');
+            
+            // Set up event handlers for the peer connection
+            peerConnection.onicecandidate = handleICECandidateEvent;
+            peerConnection.ontrack = handleTrackEvent;
+            peerConnection.onnegotiationneeded = handleNegotiationNeeded;
+            
+            peerConnection.oniceconnectionstatechange = () => {
+                debugLogMessage(`ICE connection state changed to: ${peerConnection.iceConnectionState}`);
+            };
+            
+            peerConnection.onconnectionstatechange = () => {
+                debugLogMessage(`Connection state changed to: ${peerConnection.connectionState}`);
+            };
+            
+            peerConnection.onsignalingstatechange = () => {
+                debugLogMessage(`Signaling state changed to: ${peerConnection.signalingState}`);
+            };
+        }
+        
+        // WebRTC event handlers
+        function handleICECandidateEvent(event) {
+            if (event.candidate) {
+                socket.emit('ice-candidate', {
+                    candidate: event.candidate,
+                    roomId: roomId
+                });
+                debugLogMessage('Sent ICE candidate to signaling server');
+            }
+        }
+        
+        function handleTrackEvent(event) {
+            remoteStream = event.streams[0];
+            remoteVideo.srcObject = remoteStream;
+            debugLogMessage('Received remote stream');
+        }
+        
+        async function handleNegotiationNeeded() {
+            try {
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                
+                socket.emit('offer', {
+                    offer: offer,
+                    roomId: roomId
+                });
+                
+                debugLogMessage('Sent offer to signaling server');
+            } catch (error) {
+                console.error('Error in negotiation:', error);
+                debugLogMessage(`Error in negotiation: ${error.message}`, true);
+            }
+        }
+        
+        async function handleOffer(offer) {
+            debugLogMessage('Received offer from signaling server');
+            
+            if (!peerConnection) {
+                createPeerConnection();
+                
+                // Add local stream to peer connection
+                if (localStream) {
+                    localStream.getTracks().forEach(track => {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                }
+            }
+            
+            await peerConnection.setRemoteDescription(offer);
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+            
+            socket.emit('answer', {
+                answer: answer,
+                roomId: roomId
+            });
+            
+            debugLogMessage('Sent answer to signaling server');
+        }
+        
+        async function handleAnswer(answer) {
+            debugLogMessage('Received answer from signaling server');
+            await peerConnection.setRemoteDescription(answer);
+        }
+        
+        async function handleNewICECandidate(candidate) {
+            try {
+                await peerConnection.addIceCandidate(candidate);
+                debugLogMessage('Added ICE candidate from signaling server');
+            } catch (error) {
+                console.error('Error adding ICE candidate:', error);
+                debugLogMessage(`Error adding ICE candidate: ${error.message}`, true);
+            }
+        }
+        
+        // Function to leave the room
+        function leaveRoom() {
+            if (socket) {
+                socket.emit('leave-room', roomId);
+                socket.disconnect();
+                debugLogMessage('Left room and disconnected from signaling server');
+            }
+            
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+                debugLogMessage('Closed peer connection');
+            }
+            
+            remoteVideo.srcObject = null;
+            
+            hangupBtn.disabled = true;
+            callBtn.disabled = false;
+            connectionStatus.textContent = 'Status: Disconnected';
+            connectionStatus.classList.remove('connected');
+        }
+        
+        // YouTube functions
+        function loadYouTubeVideo() {
+            const url = youtubeUrl.value;
+            const videoId = extractYouTubeId(url);
+            
+            if (videoId) {
+                if (youtubePlayer) {
+                    youtubePlayer.loadVideoById(videoId);
+                    youtubeStatus.textContent = 'Video loaded: ' + videoId;
+                    
+                    // Notify other users in the room
+                    if (socket) {
+                        socket.emit('youtube-event', {
+                            type: 'load',
+                            videoId: videoId,
+                            roomId: roomId
+                        });
+                        
+                        debugLogMessage(`Sent YouTube video load event: ${videoId}`);
+                    }
+                }
+            } else {
+                youtubeStatus.textContent = 'Invalid YouTube URL';
+                debugLogMessage('Invalid YouTube URL', true);
+            }
+        }
+        
+        function extractYouTubeId(url) {
+            const regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
+            const match = url.match(regExp);
+            return (match && match[7].length === 11) ? match[7] : false;
+        }
+        
+        function playVideo() {
+            if (youtubePlayer && youtubePlayer.playVideo) {
+                youtubePlayer.playVideo();
+                
+                // Notify other users in the room
+                if (socket) {
+                    socket.emit('youtube-event', {
+                        type: 'play',
+                        roomId: roomId,
+                        currentTime: youtubePlayer.getCurrentTime()
+                    });
+                    
+                    debugLogMessage('Sent YouTube play event');
+                }
+            }
+        }
+        
+        function pauseVideo() {
+            if (youtubePlayer && youtubePlayer.pauseVideo) {
+                youtubePlayer.pauseVideo();
+                
+                // Notify other users in the room
+                if (socket) {
+                    socket.emit('youtube-event', {
+                        type: 'pause',
+                        roomId: roomId
+                    });
+                    
+                    debugLogMessage('Sent YouTube pause event');
+                }
+            }
+        }
+        
+        function syncVideo() {
+            if (youtubePlayer) {
+                const currentTime = youtubePlayer.getCurrentTime();
+                
+                // Notify other users in the room to sync
+                if (socket) {
+                    socket.emit('youtube-event', {
+                        type: 'sync',
+                        currentTime: currentTime,
+                        roomId: roomId
+                    });
+                    
+                    debugLogMessage(`Sent YouTube sync event at ${currentTime}s`);
+                }
+                
+                youtubeStatus.textContent = 'Sync requested at ' + Math.round(currentTime) + 's';
+            }
+        }
+        
+        function onYouTubePlayerStateChange(event) {
+            // You can handle player state changes here if needed
+        }
+        
+        function handleYouTubeEvent(event) {
+            if (!youtubePlayer) return;
+            
+            switch (event.type) {
+                case 'load':
+                    youtubePlayer.loadVideoById(event.videoId);
+                    youtubeStatus.textContent = 'Video synced: ' + event.videoId;
+                    debugLogMessage(`Received YouTube load event: ${event.videoId}`);
+                    break;
+                case 'play':
+                    youtubePlayer.playVideo();
+                    // Seek to the same timestamp if provided
+                    if (event.currentTime) {
+                        youtubePlayer.seekTo(event.currentTime, true);
+                    }
+                    youtubeStatus.textContent = 'Playing synced video';
+                    debugLogMessage('Received YouTube play event');
+                    break;
+                case 'pause':
+                    youtubePlayer.pauseVideo();
+                    youtubeStatus.textContent = 'Video paused';
+                    debugLogMessage('Received YouTube pause event');
+                    break;
+                case 'sync':
+                    youtubePlayer.seekTo(event.currentTime, true);
+                    youtubeStatus.textContent = 'Synced to ' + Math.round(event.currentTime) + 's';
+                    debugLogMessage(`Received YouTube sync event at ${event.currentTime}s`);
+                    break;
+            }
+        }
+        
+        // Generate a random room ID if the input is empty
+        roomInput.placeholder = 'Enter room ID or use: ' + generateRandomRoomId();
+        
+        function generateRandomRoomId() {
+            return Math.random().toString(36).substring(2, 8).toUpperCase();
+        }
+        
+        // Initial debug message
+        debugLogMessage('Application initialized. Please check WebRTC support and test your signaling server connection.');
+    </script>
+</body>
+</html>
